@@ -6,6 +6,7 @@ Dhanbad, Jharkhand grid. It pairs a gradient-boosted time-series model with a
 FastAPI backend and a single-page control-room dashboard.
 
 > Built for the Exascale Deeptech & AI — Data Science Developer Intern assignment.
+> Deployed Link : https://apu-forecast.onrender.com
 
 ---
 
