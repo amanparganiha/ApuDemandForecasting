@@ -1,0 +1,102 @@
+{
+  "feeders": [
+    "F1_132KV_PowerConsumption",
+    "F2_132KV_PowerConsumption",
+    "F3_132KV_PowerConsumption"
+  ],
+  "feature_cols": [
+    "block_of_day",
+    "hour",
+    "dayofweek",
+    "is_weekend",
+    "month",
+    "dayofyear",
+    "block_sin",
+    "block_cos",
+    "dow_sin",
+    "dow_cos",
+    "month_sin",
+    "month_cos",
+    "doy_sin",
+    "doy_cos",
+    "Temperature",
+    "Humidity",
+    "WindSpeed",
+    "CloudCover",
+    "temp_roll3h",
+    "is_holiday",
+    "is_holiday_eve",
+    "is_holiday_next",
+    "is_industrial_holiday",
+    "lag_1d",
+    "lag_2d",
+    "lag_1w",
+    "lag_1d_roll3h",
+    "prev_day_mean",
+    "prev_3d_mean",
+    "prev_7d_mean",
+    "same_block_3d"
+  ],
+  "blocks_per_day": 144,
+  "location": {
+    "name": "Dhanbad, Jharkhand",
+    "lat": 23.7957,
+    "lon": 86.4304
+  },
+  "trained_range": "2017-01-01 to 2017-12-30",
+  "cloud_source": "proxy (api unavailable: HTTPError)",
+  "clean_report": {
+    "rows_in": 52416,
+    "unparseable_timestamps": 0,
+    "duplicate_timestamps": 0,
+    "grid_blocks": 52416,
+    "missing_blocks": 0,
+    "F1_132KV_PowerConsumption_nonpositive": 0,
+    "F2_132KV_PowerConsumption_nonpositive": 0,
+    "F3_132KV_PowerConsumption_nonpositive": 0,
+    "outliers": {
+      "F1_132KV_PowerConsumption": 32,
+      "F2_132KV_PowerConsumption": 1,
+      "F3_132KV_PowerConsumption": 79
+    },
+    "rows_out": 52416
+  },
+  "metrics": {
+    "F1": {
+      "CV_MAPE_%": 4.94,
+      "CV_MAE": 1494.0,
+      "CV_RMSE": 2061.0,
+      "fold_MAPE_%": [
+        6.2,
+        6.1,
+        3.9,
+        5.4,
+        3.1
+      ]
+    },
+    "F2": {
+      "CV_MAPE_%": 8.21,
+      "CV_MAE": 1859.0,
+      "CV_RMSE": 2337.0,
+      "fold_MAPE_%": [
+        7.2,
+        9.0,
+        7.8,
+        8.2,
+        8.8
+      ]
+    },
+    "F3": {
+      "CV_MAPE_%": 18.0,
+      "CV_MAE": 2219.0,
+      "CV_RMSE": 2788.0,
+      "fold_MAPE_%": [
+        7.5,
+        11.6,
+        37.6,
+        21.7,
+        11.6
+      ]
+    }
+  }
+}

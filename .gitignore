@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+data/weather_hist_*.parquet
+data/cleaned_*.parquet
+*.log
+.DS_Store

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>APU · Demand Forecast — Dhanbad Grid</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#080d18; --panel:#101a30; --panel2:#0c1426; --line:#1d2944;
+    --text:#e7eefb; --muted:#8294b4; --dim:#5b6b89;
+    --f1:#38bdf8; --f2:#34d399; --f3:#fbbf24; --total:#c084fc;
+    --accent:#22d3ee; --actual:#9fb0cc; --warn:#fb7185; --ok:#4ade80;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;
+       font-size:14px;line-height:1.5;
+       background-image:radial-gradient(circle at 12% -10%,rgba(34,211,238,.07),transparent 40%),
+                        radial-gradient(circle at 100% 0,rgba(192,132,252,.06),transparent 35%);
+       min-height:100vh}
+  .mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+  .wrap{max-width:1280px;margin:0 auto;padding:20px}
+
+  /* ---- top bar ---- */
+  header{display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+         padding:16px 20px;background:linear-gradient(180deg,var(--panel),var(--panel2));
+         border:1px solid var(--line);border-radius:14px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .bolt{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;
+        background:linear-gradient(135deg,#0e7490,#22d3ee);color:#04141a;font-size:20px;
+        box-shadow:0 0 0 1px rgba(34,211,238,.4),0 6px 20px -6px rgba(34,211,238,.6)}
+  .brand h1{font-family:'Space Grotesk',sans-serif;font-size:17px;font-weight:700;letter-spacing:.2px}
+  .brand p{color:var(--muted);font-size:12px}
+  .spacer{flex:1}
+  .ctl{display:flex;align-items:center;gap:8px}
+  .ctl label{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.6px}
+  input[type=date]{background:var(--panel2);border:1px solid var(--line);color:var(--text);
+        border-radius:9px;padding:8px 10px;font-family:'JetBrains Mono',monospace;font-size:13px}
+  button{background:var(--accent);color:#04141a;border:0;border-radius:9px;padding:9px 14px;
+         font-weight:600;cursor:pointer;font-family:inherit}
+  button:hover{filter:brightness(1.08)}
+  .pill{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;
+        font-size:12px;font-weight:600;border:1px solid var(--line);background:var(--panel2)}
+  .pill .dot{width:8px;height:8px;border-radius:50%}
+  .pill.holiday{border-color:rgba(251,113,133,.5);background:rgba(251,113,133,.12);color:#fecdd3}
+  .pill.normal{color:var(--muted)}
+  .src{font-size:11px;color:var(--dim)}
+
+  /* ---- kpi strip ---- */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:16px 0}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:15px 17px;
+       position:relative;overflow:hidden}
+  .kpi .lab{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.7px}
+  .kpi .val{font-family:'JetBrains Mono',monospace;font-size:26px;font-weight:700;margin-top:6px}
+  .kpi .sub{color:var(--muted);font-size:12px;margin-top:2px}
+  .kpi .edge{position:absolute;left:0;top:0;bottom:0;width:3px}
+
+  /* ---- panels ---- */
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .panel h2{font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:600;
+            display:flex;align-items:center;gap:9px;margin-bottom:4px}
+  .panel h2 .tag{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:11px;
+            color:var(--dim);font-weight:500}
+  .panel .hint{color:var(--muted);font-size:12px;margin-bottom:12px}
+  .chartbox{position:relative;height:340px}
+  .grid2{display:grid;grid-template-columns:1.55fr 1fr;gap:14px;margin-top:14px}
+  .wchart{position:relative;height:200px;margin-top:8px}
+  .chips{display:flex;gap:10px;margin-top:14px}
+  .chip{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:11px 13px}
+  .chip .lab{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.6px}
+  .chip .val{font-family:'JetBrains Mono',monospace;font-size:19px;font-weight:700;margin-top:3px}
+
+  /* ---- holiday list ---- */
+  .hol{display:flex;flex-direction:column;gap:9px;max-height:430px;overflow:auto;margin-top:6px}
+  .hrow{display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;
+        background:var(--panel2);border:1px solid var(--line)}
+  .hrow .d{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);width:54px;flex:none}
+  .hrow .n{font-size:13px;flex:1}
+  .badge{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;
+         padding:3px 7px;border-radius:6px;flex:none}
+  .badge.statutory{background:rgba(56,189,248,.14);color:#7dd3fc}
+  .badge.regional{background:rgba(52,211,153,.14);color:#6ee7b7}
+  .badge.industrial{background:rgba(251,191,36,.16);color:#fcd34d}
+  .hrow.soon{border-color:rgba(34,211,238,.4);box-shadow:0 0 0 1px rgba(34,211,238,.15) inset}
+  footer{color:var(--dim);font-size:12px;text-align:center;margin:22px 0 6px}
+  @media(max-width:860px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="bolt">⚡</div>
+      <div><h1>Apex Power &amp; Utilities — Demand Forecast</h1>
+           <p id="loc">Dhanbad, Jharkhand · 144 ten-minute blocks</p></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="ctl">
+      <label for="date">Forecast day</label>
+      <input type="date" id="date" />
+      <button id="run">Run</button>
+    </div>
+    <span id="holpill" class="pill normal"><span class="dot" style="background:var(--muted)"></span>—</span>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi"><div class="edge" style="background:var(--total)"></div>
+      <div class="lab">Peak demand</div><div class="val" id="k_peak">—</div><div class="sub" id="k_peak_t">—</div></div>
+    <div class="kpi"><div class="edge" style="background:var(--f1)"></div>
+      <div class="lab">Off-peak min</div><div class="val" id="k_min">—</div><div class="sub" id="k_min_t">—</div></div>
+    <div class="kpi"><div class="edge" style="background:var(--f2)"></div>
+      <div class="lab">Daily energy</div><div class="val" id="k_energy">—</div><div class="sub">∑ over 24 h (MWh)</div></div>
+    <div class="kpi"><div class="edge" style="background:var(--accent)"></div>
+      <div class="lab">Model accuracy</div><div class="val" id="k_mape">—</div><div class="sub">weighted CV-MAPE</div></div>
+  </div>
+
+  <div class="panel">
+    <h2>Forecast load curve <span class="tag" id="fc_date">—</span></h2>
+    <p class="hint">Total demand and per-feeder split. Dashed line shows actuals when the chosen day is inside the historical record.</p>
+    <div class="chartbox"><canvas id="loadChart"></canvas></div>
+  </div>
+
+  <div class="grid2">
+    <div class="panel">
+      <h2>Weather — Dhanbad <span class="tag">Open-Meteo</span></h2>
+      <p class="hint">Temperature drives load (r ≈ +0.49); cloud cover shifts lighting demand.</p>
+      <div class="wchart"><canvas id="wxChart"></canvas></div>
+      <div class="chips">
+        <div class="chip"><div class="lab">Avg humidity</div><div class="val mono" id="c_hum">—</div></div>
+        <div class="chip"><div class="lab">Avg wind</div><div class="val mono" id="c_wind">—</div></div>
+        <div class="chip"><div class="lab">Avg cloud</div><div class="val mono" id="c_cloud">—</div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Localized holidays <span class="tag" id="hol_year">—</span></h2>
+      <p class="hint">Self-sourced Dhanbad/Jharkhand calendar — statutory, regional &amp; industrial.</p>
+      <div class="hol" id="holList"></div>
+    </div>
+  </div>
+
+  <footer>APU forecasting prototype · LightGBM day-ahead model · <span id="trained">—</span></footer>
+</div>
+
+<script>
+const SAMPLE = {"forecast": {"date": "2017-10-19", "blocks": 144, "weather_in_range": true, "forecast": [{"timestamp": "2017-10-19T00:00:00", "block": 0, "F1": 29153.2, "F2": 19159.6, "F3": 13708.2, "total": 62020.9, "actual_total": 61770.5}, {"timestamp": "2017-10-19T00:10:00", "block": 1, "F1": 28448.6, "F2": 18705.2, "F3": 13521.8, "total": 60675.6, "actual_total": 60650.8}, {"timestamp": "2017-10-19T00:20:00", "block": 2, "F1": 27774.4, "F2": 18551.4, "F3": 13398.0, "total": 59723.8, "actual_total": 59861.6}, {"timestamp": "2017-10-19T00:30:00", "block": 3, "F1": 27311.8, "F2": 18265.1, "F3": 13096.9, "total": 58673.8, "actual_total": 59132.7}, {"timestamp": "2017-10-19T00:40:00", "block": 4, "F1": 26943.8, "F2": 17908.8, "F3": 12872.0, "total": 57724.6, "actual_total": 58463.0}, {"timestamp": "2017-10-19T00:50:00", "block": 5, "F1": 26735.8, "F2": 17677.6, "F3": 12731.6, "total": 57145.1, "actual_total": 57702.3}, {"timestamp": "2017-10-19T01:00:00", "block": 6, "F1": 26403.5, "F2": 17402.4, "F3": 12694.3, "total": 56500.2, "actual_total": 57145.2}, {"timestamp": "2017-10-19T01:10:00", "block": 7, "F1": 26497.4, "F2": 17173.6, "F3": 12487.9, "total": 56158.9, "actual_total": 56855.5}, {"timestamp": "2017-10-19T01:20:00", "block": 8, "F1": 26100.6, "F2": 17101.2, "F3": 12469.9, "total": 55671.6, "actual_total": 56334.3}, {"timestamp": "2017-10-19T01:30:00", "block": 9, "F1": 26065.4, "F2": 17052.2, "F3": 12370.4, "total": 55488.0, "actual_total": 55846.3}, {"timestamp": "2017-10-19T01:40:00", "block": 10, "F1": 25939.8, "F2": 17019.9, "F3": 12286.6, "total": 55246.2, "actual_total": 55500.1}, {"timestamp": "2017-10-19T01:50:00", "block": 11, "F1": 26032.3, "F2": 16895.2, "F3": 12232.4, "total": 55159.9, "actual_total": 55125.3}, {"timestamp": "2017-10-19T02:00:00", "block": 12, "F1": 25405.0, "F2": 16774.9, "F3": 12110.3, "total": 54290.3, "actual_total": 55114.1}, {"timestamp": "2017-10-19T02:10:00", "block": 13, "F1": 25507.2, "F2": 16764.6, "F3": 12092.8, "total": 54364.6, "actual_total": 54762.1}, {"timestamp": "2017-10-19T02:20:00", "block": 14, "F1": 25277.9, "F2": 16662.6, "F3": 12092.2, "total": 54032.7, "actual_total": 54152.4}, {"timestamp": "2017-10-19T02:30:00", "block": 15, "F1": 25204.3, "F2": 16440.8, "F3": 12091.6, "total": 53736.7, "actual_total": 54043.2}, {"timestamp": "2017-10-19T02:40:00", "block": 16, "F1": 25036.9, "F2": 16315.4, "F3": 12031.9, "total": 53384.2, "actual_total": 53685.3}, {"timestamp": "2017-10-19T02:50:00", "block": 17, "F1": 25230.5, "F2": 16490.3, "F3": 12046.3, "total": 53767.0, "actual_total": 53681.6}, {"timestamp": "2017-10-19T03:00:00", "block": 18, "F1": 25143.8, "F2": 16500.3, "F3": 12010.3, "total": 53654.4, "actual_total": 53494.2}, {"timestamp": "2017-10-19T03:10:00", "block": 19, "F1": 25048.6, "F2": 16452.9, "F3": 11989.9, "total": 53491.4, "actual_total": 53455.7}, {"timestamp": "2017-10-19T03:20:00", "block": 20, "F1": 24991.9, "F2": 16442.0, "F3": 11967.8, "total": 53401.8, "actual_total": 53346.9}, {"timestamp": "2017-10-19T03:30:00", "block": 21, "F1": 25005.1, "F2": 16398.5, "F3": 12027.9, "total": 53431.4, "actual_total": 53315.8}, {"timestamp": "2017-10-19T03:40:00", "block": 22, "F1": 25008.9, "F2": 16408.1, "F3": 12057.5, "total": 53474.4, "actual_total": 53339.2}, {"timestamp": "2017-10-19T03:50:00", "block": 23, "F1": 25057.0, "F2": 16373.7, "F3": 11977.9, "total": 53408.6, "actual_total": 53075.2}, {"timestamp": "2017-10-19T04:00:00", "block": 24, "F1": 25198.2, "F2": 16446.0, "F3": 12007.1, "total": 53651.4, "actual_total": 53424.6}, {"timestamp": "2017-10-19T04:10:00", "block": 25, "F1": 25593.3, "F2": 16430.1, "F3": 12018.3, "total": 54041.8, "actual_total": 53907.8}, {"timestamp": "2017-10-19T04:20:00", "block": 26, "F1": 25394.5, "F2": 16686.9, "F3": 12011.6, "total": 54092.9, "actual_total": 53862.9}, {"timestamp": "2017-10-19T04:30:00", "block": 27, "F1": 25653.2, "F2": 16808.7, "F3": 12073.4, "total": 54535.4, "actual_total": 54208.9}, {"timestamp": "2017-10-19T04:40:00", "block": 28, "F1": 25674.8, "F2": 16802.5, "F3": 12131.0, "total": 54608.3, "actual_total": 54581.4}, {"timestamp": "2017-10-19T04:50:00", "block": 29, "F1": 26084.9, "F2": 16813.8, "F3": 12250.4, "total": 55149.2, "actual_total": 54869.0}, {"timestamp": "2017-10-19T05:00:00", "block": 30, "F1": 26616.3, "F2": 17337.3, "F3": 12295.6, "total": 56249.2, "actual_total": 56562.1}, {"timestamp": "2017-10-19T05:10:00", "block": 31, "F1": 26498.2, "F2": 17584.2, "F3": 12109.8, "total": 56192.1, "actual_total": 57006.1}, {"timestamp": "2017-10-19T05:20:00", "block": 32, "F1": 26599.6, "F2": 17498.9, "F3": 12164.6, "total": 56263.1, "actual_total": 56519.1}, {"timestamp": "2017-10-19T05:30:00", "block": 33, "F1": 26760.8, "F2": 17751.4, "F3": 12137.4, "total": 56649.6, "actual_total": 56558.3}, {"timestamp": "2017-10-19T05:40:00", "block": 34, "F1": 27112.4, "F2": 17935.9, "F3": 12122.2, "total": 57170.6, "actual_total": 57122.0}, {"timestamp": "2017-10-19T05:50:00", "block": 35, "F1": 26658.2, "F2": 17993.1, "F3": 11938.9, "total": 56590.2, "actual_total": 56707.2}, {"timestamp": "2017-10-19T06:00:00", "block": 36, "F1": 26451.7, "F2": 17928.4, "F3": 11525.6, "total": 55905.7, "actual_total": 56058.8}, {"timestamp": "2017-10-19T06:10:00", "block": 37, "F1": 26279.4, "F2": 18400.0, "F3": 10744.8, "total": 55424.2, "actual_total": 54882.6}, {"timestamp": "2017-10-19T06:20:00", "block": 38, "F1": 26566.9, "F2": 18078.9, "F3": 10181.4, "total": 54827.3, "actual_total": 54029.6}, {"timestamp": "2017-10-19T06:30:00", "block": 39, "F1": 26535.6, "F2": 17776.5, "F3": 9979.5, "total": 54291.6, "actual_total": 53126.3}, {"timestamp": "2017-10-19T06:40:00", "block": 40, "F1": 25875.5, "F2": 17630.2, "F3": 9701.7, "total": 53207.4, "actual_total": 51903.2}, {"timestamp": "2017-10-19T06:50:00", "block": 41, "F1": 25601.9, "F2": 17244.3, "F3": 9501.1, "total": 52347.3, "actual_total": 51469.1}, {"timestamp": "2017-10-19T07:00:00", "block": 42, "F1": 25919.5, "F2": 17474.0, "F3": 9478.4, "total": 52871.9, "actual_total": 52332.7}, {"timestamp": "2017-10-19T07:10:00", "block": 43, "F1": 26197.9, "F2": 17628.0, "F3": 9492.4, "total": 53318.4, "actual_total": 53591.4}, {"timestamp": "2017-10-19T07:20:00", "block": 44, "F1": 26537.0, "F2": 17931.2, "F3": 9585.5, "total": 54053.7, "actual_total": 53966.3}, {"timestamp": "2017-10-19T07:30:00", "block": 45, "F1": 27026.8, "F2": 18040.5, "F3": 9645.0, "total": 54712.3, "actual_total": 55253.7}, {"timestamp": "2017-10-19T07:40:00", "block": 46, "F1": 27477.0, "F2": 18598.5, "F3": 9637.8, "total": 55713.2, "actual_total": 55956.1}, {"timestamp": "2017-10-19T07:50:00", "block": 47, "F1": 27827.1, "F2": 18582.7, "F3": 9784.6, "total": 56194.4, "actual_total": 56684.1}, {"timestamp": "2017-10-19T08:00:00", "block": 48, "F1": 28320.4, "F2": 19189.1, "F3": 9965.7, "total": 57475.3, "actual_total": 57548.9}, {"timestamp": "2017-10-19T08:10:00", "block": 49, "F1": 28338.6, "F2": 19206.8, "F3": 10032.1, "total": 57577.4, "actual_total": 58308.4}, {"timestamp": "2017-10-19T08:20:00", "block": 50, "F1": 29433.1, "F2": 19685.3, "F3": 10434.4, "total": 59552.8, "actual_total": 59449.3}, {"timestamp": "2017-10-19T08:30:00", "block": 51, "F1": 29846.1, "F2": 20081.0, "F3": 10498.6, "total": 60425.7, "actual_total": 60171.0}, {"timestamp": "2017-10-19T08:40:00", "block": 52, "F1": 30465.8, "F2": 20347.3, "F3": 10566.1, "total": 61379.3, "actual_total": 60956.9}, {"timestamp": "2017-10-19T08:50:00", "block": 53, "F1": 30971.2, "F2": 20363.2, "F3": 10676.5, "total": 62010.9, "actual_total": 61869.5}, {"timestamp": "2017-10-19T09:00:00", "block": 54, "F1": 31921.6, "F2": 21148.9, "F3": 10792.7, "total": 63863.2, "actual_total": 64072.8}, {"timestamp": "2017-10-19T09:10:00", "block": 55, "F1": 32441.3, "F2": 21064.7, "F3": 10968.4, "total": 64474.4, "actual_total": 64581.4}, {"timestamp": "2017-10-19T09:20:00", "block": 56, "F1": 30906.2, "F2": 20810.1, "F3": 11469.2, "total": 63185.5, "actual_total": 65403.7}, {"timestamp": "2017-10-19T09:30:00", "block": 57, "F1": 30792.2, "F2": 21129.9, "F3": 11725.1, "total": 63647.2, "actual_total": 66082.3}, {"timestamp": "2017-10-19T09:40:00", "block": 58, "F1": 30541.6, "F2": 21271.9, "F3": 11950.4, "total": 63763.9, "actual_total": 66795.3}, {"timestamp": "2017-10-19T09:50:00", "block": 59, "F1": 31196.5, "F2": 21472.9, "F3": 12414.4, "total": 65083.8, "actual_total": 67518.0}, {"timestamp": "2017-10-19T10:00:00", "block": 60, "F1": 32596.5, "F2": 21662.9, "F3": 12326.5, "total": 66585.9, "actual_total": 68162.4}, {"timestamp": "2017-10-19T10:10:00", "block": 61, "F1": 34403.7, "F2": 21860.0, "F3": 12377.2, "total": 68641.0, "actual_total": 68650.0}, {"timestamp": "2017-10-19T10:20:00", "block": 62, "F1": 34991.7, "F2": 22158.3, "F3": 12457.4, "total": 69607.4, "actual_total": 69255.5}, {"timestamp": "2017-10-19T10:30:00", "block": 63, "F1": 35039.5, "F2": 22594.9, "F3": 12474.2, "total": 70108.6, "actual_total": 69556.8}, {"timestamp": "2017-10-19T10:40:00", "block": 64, "F1": 35318.3, "F2": 22378.1, "F3": 12557.1, "total": 70253.5, "actual_total": 69980.9}, {"timestamp": "2017-10-19T10:50:00", "block": 65, "F1": 35557.0, "F2": 22400.6, "F3": 12588.9, "total": 70546.5, "actual_total": 70498.4}, {"timestamp": "2017-10-19T11:00:00", "block": 66, "F1": 36885.0, "F2": 22540.8, "F3": 12276.8, "total": 71702.6, "actual_total": 70763.1}, {"timestamp": "2017-10-19T11:10:00", "block": 67, "F1": 37302.3, "F2": 22724.2, "F3": 12346.1, "total": 72372.6, "actual_total": 71427.2}, {"timestamp": "2017-10-19T11:20:00", "block": 68, "F1": 36609.4, "F2": 23016.4, "F3": 12292.5, "total": 71918.3, "actual_total": 72291.0}, {"timestamp": "2017-10-19T11:30:00", "block": 69, "F1": 36526.4, "F2": 23440.2, "F3": 12438.3, "total": 72404.9, "actual_total": 72543.6}, {"timestamp": "2017-10-19T11:40:00", "block": 70, "F1": 36648.9, "F2": 23509.1, "F3": 12400.1, "total": 72558.1, "actual_total": 72989.8}, {"timestamp": "2017-10-19T11:50:00", "block": 71, "F1": 36564.1, "F2": 23097.7, "F3": 12399.3, "total": 72061.1, "actual_total": 72722.1}, {"timestamp": "2017-10-19T12:00:00", "block": 72, "F1": 36661.9, "F2": 23902.7, "F3": 12498.0, "total": 73062.6, "actual_total": 72777.9}, {"timestamp": "2017-10-19T12:10:00", "block": 73, "F1": 36761.6, "F2": 24048.3, "F3": 12760.7, "total": 73570.6, "actual_total": 72344.1}, {"timestamp": "2017-10-19T12:20:00", "block": 74, "F1": 37094.8, "F2": 23955.6, "F3": 12740.6, "total": 73791.1, "actual_total": 73292.4}, {"timestamp": "2017-10-19T12:30:00", "block": 75, "F1": 36632.2, "F2": 23894.3, "F3": 12801.2, "total": 73327.7, "actual_total": 73407.9}, {"timestamp": "2017-10-19T12:40:00", "block": 76, "F1": 36631.6, "F2": 23560.2, "F3": 12785.9, "total": 72977.6, "actual_total": 73737.2}, {"timestamp": "2017-10-19T12:50:00", "block": 77, "F1": 36635.6, "F2": 23555.8, "F3": 12824.9, "total": 73016.3, "actual_total": 73389.9}, {"timestamp": "2017-10-19T13:00:00", "block": 78, "F1": 36622.2, "F2": 23831.6, "F3": 12741.9, "total": 73195.7, "actual_total": 73077.9}, {"timestamp": "2017-10-19T13:10:00", "block": 79, "F1": 36687.1, "F2": 23977.8, "F3": 12740.5, "total": 73405.4, "actual_total": 73183.8}, {"timestamp": "2017-10-19T13:20:00", "block": 80, "F1": 36440.0, "F2": 23673.4, "F3": 12666.8, "total": 72780.3, "actual_total": 73381.3}, {"timestamp": "2017-10-19T13:30:00", "block": 81, "F1": 36376.1, "F2": 23963.2, "F3": 12684.3, "total": 73023.6, "actual_total": 73366.1}, {"timestamp": "2017-10-19T13:40:00", "block": 82, "F1": 36216.2, "F2": 23989.6, "F3": 12598.4, "total": 72804.1, "actual_total": 73029.1}, {"timestamp": "2017-10-19T13:50:00", "block": 83, "F1": 36055.5, "F2": 23952.7, "F3": 12493.0, "total": 72501.1, "actual_total": 72711.2}, {"timestamp": "2017-10-19T14:00:00", "block": 84, "F1": 35958.4, "F2": 23846.3, "F3": 12549.1, "total": 72353.8, "actual_total": 72599.4}, {"timestamp": "2017-10-19T14:10:00", "block": 85, "F1": 35994.8, "F2": 23969.4, "F3": 12547.1, "total": 72511.3, "actual_total": 72824.1}, {"timestamp": "2017-10-19T14:20:00", "block": 86, "F1": 35829.1, "F2": 23867.8, "F3": 12410.4, "total": 72107.3, "actual_total": 72210.5}, {"timestamp": "2017-10-19T14:30:00", "block": 87, "F1": 35777.4, "F2": 23741.0, "F3": 12514.1, "total": 72032.5, "actual_total": 71809.7}, {"timestamp": "2017-10-19T14:40:00", "block": 88, "F1": 35687.4, "F2": 23741.0, "F3": 12438.2, "total": 71866.5, "actual_total": 71456.1}, {"timestamp": "2017-10-19T14:50:00", "block": 89, "F1": 35730.4, "F2": 22918.1, "F3": 12357.6, "total": 71006.1, "actual_total": 71170.2}, {"timestamp": "2017-10-19T15:00:00", "block": 90, "F1": 35092.2, "F2": 22937.1, "F3": 12278.9, "total": 70308.2, "actual_total": 70424.0}, {"timestamp": "2017-10-19T15:10:00", "block": 91, "F1": 35021.4, "F2": 23251.3, "F3": 12242.0, "total": 70514.7, "actual_total": 70344.4}, {"timestamp": "2017-10-19T15:20:00", "block": 92, "F1": 34852.7, "F2": 23266.6, "F3": 12257.0, "total": 70376.4, "actual_total": 70093.0}, {"timestamp": "2017-10-19T15:30:00", "block": 93, "F1": 34684.7, "F2": 23104.0, "F3": 12151.5, "total": 69940.3, "actual_total": 69921.2}, {"timestamp": "2017-10-19T15:40:00", "block": 94, "F1": 34977.1, "F2": 23068.7, "F3": 12181.9, "total": 70227.8, "actual_total": 70510.6}, {"timestamp": "2017-10-19T15:50:00", "block": 95, "F1": 34557.6, "F2": 23037.5, "F3": 12054.2, "total": 69649.2, "actual_total": 70991.2}, {"timestamp": "2017-10-19T16:00:00", "block": 96, "F1": 33881.0, "F2": 23023.7, "F3": 11962.0, "total": 68866.6, "actual_total": 70990.9}, {"timestamp": "2017-10-19T16:10:00", "block": 97, "F1": 33855.1, "F2": 22991.0, "F3": 11904.7, "total": 68750.8, "actual_total": 70403.6}, {"timestamp": "2017-10-19T16:20:00", "block": 98, "F1": 33796.8, "F2": 23021.1, "F3": 11904.3, "total": 68722.3, "actual_total": 70215.7}, {"timestamp": "2017-10-19T16:30:00", "block": 99, "F1": 34630.4, "F2": 22958.3, "F3": 11856.1, "total": 69444.8, "actual_total": 70236.1}, {"timestamp": "2017-10-19T16:40:00", "block": 100, "F1": 34650.3, "F2": 22934.0, "F3": 11983.9, "total": 69568.2, "actual_total": 70297.2}, {"timestamp": "2017-10-19T16:50:00", "block": 101, "F1": 34752.8, "F2": 23023.3, "F3": 12045.8, "total": 69821.9, "actual_total": 69833.9}, {"timestamp": "2017-10-19T17:00:00", "block": 102, "F1": 35047.5, "F2": 23013.5, "F3": 12396.8, "total": 70457.8, "actual_total": 69636.9}, {"timestamp": "2017-10-19T17:10:00", "block": 103, "F1": 35440.7, "F2": 24007.2, "F3": 12984.2, "total": 72432.1, "actual_total": 70422.9}, {"timestamp": "2017-10-19T17:20:00", "block": 104, "F1": 36941.1, "F2": 24202.9, "F3": 13964.9, "total": 75108.9, "actual_total": 72871.4}, {"timestamp": "2017-10-19T17:30:00", "block": 105, "F1": 38370.9, "F2": 25738.8, "F3": 15407.0, "total": 79516.6, "actual_total": 77177.2}, {"timestamp": "2017-10-19T17:40:00", "block": 106, "F1": 40179.2, "F2": 26738.4, "F3": 16873.4, "total": 83791.0, "actual_total": 82490.0}, {"timestamp": "2017-10-19T17:50:00", "block": 107, "F1": 43168.7, "F2": 28688.9, "F3": 17619.5, "total": 89477.0, "actual_total": 89349.9}, {"timestamp": "2017-10-19T18:00:00", "block": 108, "F1": 45124.7, "F2": 29565.9, "F3": 18523.7, "total": 93214.2, "actual_total": 93249.2}, {"timestamp": "2017-10-19T18:10:00", "block": 109, "F1": 45385.9, "F2": 29768.1, "F3": 19008.7, "total": 94162.7, "actual_total": 95109.0}, {"timestamp": "2017-10-19T18:20:00", "block": 110, "F1": 45169.4, "F2": 29777.7, "F3": 19066.1, "total": 94013.3, "actual_total": 95393.4}, {"timestamp": "2017-10-19T18:30:00", "block": 111, "F1": 45390.6, "F2": 29740.4, "F3": 19190.3, "total": 94321.2, "actual_total": 94546.6}, {"timestamp": "2017-10-19T18:40:00", "block": 112, "F1": 45308.0, "F2": 29756.6, "F3": 19061.8, "total": 94126.4, "actual_total": 94385.5}, {"timestamp": "2017-10-19T18:50:00", "block": 113, "F1": 45509.0, "F2": 30240.8, "F3": 19057.8, "total": 94807.7, "actual_total": 94516.4}, {"timestamp": "2017-10-19T19:00:00", "block": 114, "F1": 45708.9, "F2": 29684.2, "F3": 19279.4, "total": 94672.5, "actual_total": 94322.5}, {"timestamp": "2017-10-19T19:10:00", "block": 115, "F1": 46089.8, "F2": 29911.5, "F3": 19172.3, "total": 95173.6, "actual_total": 95113.8}, {"timestamp": "2017-10-19T19:20:00", "block": 116, "F1": 46206.3, "F2": 29768.6, "F3": 19268.0, "total": 95242.9, "actual_total": 95283.2}, {"timestamp": "2017-10-19T19:30:00", "block": 117, "F1": 45986.2, "F2": 29791.1, "F3": 19222.4, "total": 94999.7, "actual_total": 95239.3}, {"timestamp": "2017-10-19T19:40:00", "block": 118, "F1": 45607.4, "F2": 29802.9, "F3": 19233.5, "total": 94643.8, "actual_total": 94876.8}, {"timestamp": "2017-10-19T19:50:00", "block": 119, "F1": 45541.1, "F2": 29776.9, "F3": 19218.2, "total": 94536.1, "actual_total": 94380.2}, {"timestamp": "2017-10-19T20:00:00", "block": 120, "F1": 45216.7, "F2": 29800.0, "F3": 18867.0, "total": 93883.6, "actual_total": 93982.0}, {"timestamp": "2017-10-19T20:10:00", "block": 121, "F1": 45063.4, "F2": 29283.9, "F3": 18789.1, "total": 93136.5, "actual_total": 93610.4}, {"timestamp": "2017-10-19T20:20:00", "block": 122, "F1": 44965.0, "F2": 29313.2, "F3": 18737.3, "total": 93015.5, "actual_total": 92822.8}, {"timestamp": "2017-10-19T20:30:00", "block": 123, "F1": 44556.2, "F2": 28837.6, "F3": 18676.1, "total": 92069.9, "actual_total": 92340.1}, {"timestamp": "2017-10-19T20:40:00", "block": 124, "F1": 44335.3, "F2": 28643.1, "F3": 18365.9, "total": 91344.2, "actual_total": 91144.4}, {"timestamp": "2017-10-19T20:50:00", "block": 125, "F1": 44099.5, "F2": 28315.7, "F3": 18120.5, "total": 90535.6, "actual_total": 89871.8}, {"timestamp": "2017-10-19T21:00:00", "block": 126, "F1": 43101.4, "F2": 27917.3, "F3": 17796.8, "total": 88815.4, "actual_total": 88355.6}, {"timestamp": "2017-10-19T21:10:00", "block": 127, "F1": 42462.2, "F2": 26999.8, "F3": 17463.0, "total": 86925.0, "actual_total": 87330.0}, {"timestamp": "2017-10-19T21:20:00", "block": 128, "F1": 41439.8, "F2": 26536.6, "F3": 17374.6, "total": 85350.9, "actual_total": 86313.7}, {"timestamp": "2017-10-19T21:30:00", "block": 129, "F1": 40643.4, "F2": 25905.4, "F3": 17261.9, "total": 83810.7, "actual_total": 84215.8}, {"timestamp": "2017-10-19T21:40:00", "block": 130, "F1": 40021.7, "F2": 25392.9, "F3": 16951.1, "total": 82365.7, "actual_total": 83013.7}, {"timestamp": "2017-10-19T21:50:00", "block": 131, "F1": 39042.7, "F2": 25000.6, "F3": 16709.2, "total": 80752.5, "actual_total": 81970.6}, {"timestamp": "2017-10-19T22:00:00", "block": 132, "F1": 38369.6, "F2": 24138.4, "F3": 16655.3, "total": 79163.3, "actual_total": 80168.3}, {"timestamp": "2017-10-19T22:10:00", "block": 133, "F1": 37481.2, "F2": 24037.2, "F3": 16495.6, "total": 78014.0, "actual_total": 78575.9}, {"timestamp": "2017-10-19T22:20:00", "block": 134, "F1": 36349.2, "F2": 23267.7, "F3": 16272.1, "total": 75889.0, "actual_total": 76136.1}, {"timestamp": "2017-10-19T22:30:00", "block": 135, "F1": 35593.6, "F2": 23137.1, "F3": 15829.0, "total": 74559.8, "actual_total": 74433.9}, {"timestamp": "2017-10-19T22:40:00", "block": 136, "F1": 34622.9, "F2": 22560.9, "F3": 15459.3, "total": 72643.1, "actual_total": 73077.3}, {"timestamp": "2017-10-19T22:50:00", "block": 137, "F1": 33710.4, "F2": 22334.9, "F3": 15287.7, "total": 71332.9, "actual_total": 71623.4}, {"timestamp": "2017-10-19T23:00:00", "block": 138, "F1": 33480.0, "F2": 21998.1, "F3": 15039.5, "total": 70517.7, "actual_total": 70313.7}, {"timestamp": "2017-10-19T23:10:00", "block": 139, "F1": 32142.9, "F2": 21224.7, "F3": 14528.7, "total": 67896.3, "actual_total": 68095.4}, {"timestamp": "2017-10-19T23:20:00", "block": 140, "F1": 31592.9, "F2": 20650.6, "F3": 14361.2, "total": 66604.6, "actual_total": 66828.6}, {"timestamp": "2017-10-19T23:30:00", "block": 141, "F1": 30923.1, "F2": 20556.6, "F3": 14023.2, "total": 65502.9, "actual_total": 65560.0}, {"timestamp": "2017-10-19T23:40:00", "block": 142, "F1": 30484.2, "F2": 20286.6, "F3": 13871.9, "total": 64642.7, "actual_total": 64293.8}, {"timestamp": "2017-10-19T23:50:00", "block": 143, "F1": 29886.3, "F2": 19649.4, "F3": 13323.2, "total": 62858.9, "actual_total": 62893.1}]}, "weather": {"date": "2017-10-19", "series": [{"timestamp": "2017-10-19T00:00:00", "temperature": 17.85, "humidity": 92.5, "cloud_cover": 74.5, "wind_speed": 0.076}, {"timestamp": "2017-10-19T00:10:00", "temperature": 17.8, "humidity": 92.6, "cloud_cover": 83.9, "wind_speed": 0.077}, {"timestamp": "2017-10-19T00:20:00", "temperature": 17.76, "humidity": 92.6, "cloud_cover": 73.0, "wind_speed": 0.071}, {"timestamp": "2017-10-19T00:30:00", "temperature": 17.65, "humidity": 92.6, "cloud_cover": 87.3, "wind_speed": 0.078}, {"timestamp": "2017-10-19T00:40:00", "temperature": 17.53, "humidity": 92.8, "cloud_cover": 89.4, "wind_speed": 0.077}, {"timestamp": "2017-10-19T00:50:00", "temperature": 17.74, "humidity": 93.0, "cloud_cover": 77.6, "wind_speed": 0.076}, {"timestamp": "2017-10-19T01:00:00", "temperature": 17.73, "humidity": 92.6, "cloud_cover": 77.0, "wind_speed": 0.071}, {"timestamp": "2017-10-19T01:10:00", "temperature": 17.53, "humidity": 92.7, "cloud_cover": 81.6, "wind_speed": 0.076}, {"timestamp": "2017-10-19T01:20:00", "temperature": 17.49, "humidity": 92.7, "cloud_cover": 79.8, "wind_speed": 0.071}, {"timestamp": "2017-10-19T01:30:00", "temperature": 17.53, "humidity": 93.0, "cloud_cover": 90.4, "wind_speed": 0.074}, {"timestamp": "2017-10-19T01:40:00", "temperature": 17.55, "humidity": 92.9, "cloud_cover": 75.2, "wind_speed": 0.073}, {"timestamp": "2017-10-19T01:50:00", "temperature": 17.46, "humidity": 92.9, "cloud_cover": 77.1, "wind_speed": 0.076}, {"timestamp": "2017-10-19T02:00:00", "temperature": 17.31, "humidity": 92.9, "cloud_cover": 78.5, "wind_speed": 0.08}, {"timestamp": "2017-10-19T02:10:00", "temperature": 17.32, "humidity": 93.0, "cloud_cover": 90.4, "wind_speed": 0.082}, {"timestamp": "2017-10-19T02:20:00", "temperature": 17.38, "humidity": 93.0, "cloud_cover": 91.8, "wind_speed": 0.08}, {"timestamp": "2017-10-19T02:30:00", "temperature": 17.42, "humidity": 93.0, "cloud_cover": 92.4, "wind_speed": 0.079}, {"timestamp": "2017-10-19T02:40:00", "temperature": 17.42, "humidity": 93.1, "cloud_cover": 69.6, "wind_speed": 0.111}, {"timestamp": "2017-10-19T02:50:00", "temperature": 17.49, "humidity": 93.0, "cloud_cover": 97.9, "wind_speed": 0.105}, {"timestamp": "2017-10-19T03:00:00", "temperature": 17.57, "humidity": 93.4, "cloud_cover": 59.4, "wind_speed": 0.101}, {"timestamp": "2017-10-19T03:10:00", "temperature": 17.73, "humidity": 93.2, "cloud_cover": 82.6, "wind_speed": 0.101}, {"timestamp": "2017-10-19T03:20:00", "temperature": 17.79, "humidity": 93.3, "cloud_cover": 81.9, "wind_speed": 0.103}, {"timestamp": "2017-10-19T03:30:00", "temperature": 17.72, "humidity": 93.1, "cloud_cover": 82.0, "wind_speed": 0.104}, {"timestamp": "2017-10-19T03:40:00", "temperature": 17.59, "humidity": 93.2, "cloud_cover": 100.0, "wind_speed": 0.098}, {"timestamp": "2017-10-19T03:50:00", "temperature": 17.57, "humidity": 93.3, "cloud_cover": 91.2, "wind_speed": 0.139}, {"timestamp": "2017-10-19T04:00:00", "temperature": 17.58, "humidity": 93.3, "cloud_cover": 91.0, "wind_speed": 0.094}, {"timestamp": "2017-10-19T04:10:00", "temperature": 17.54, "humidity": 93.4, "cloud_cover": 76.1, "wind_speed": 0.082}, {"timestamp": "2017-10-19T04:20:00", "temperature": 17.57, "humidity": 93.3, "cloud_cover": 99.9, "wind_speed": 0.084}, {"timestamp": "2017-10-19T04:30:00", "temperature": 17.63, "humidity": 93.4, "cloud_cover": 73.9, "wind_speed": 0.083}, {"timestamp": "2017-10-19T04:40:00", "temperature": 17.83, "humidity": 93.6, "cloud_cover": 87.7, "wind_speed": 0.084}, {"timestamp": "2017-10-19T04:50:00", "temperature": 17.97, "humidity": 93.4, "cloud_cover": 94.2, "wind_speed": 0.091}, {"timestamp": "2017-10-19T05:00:00", "temperature": 17.98, "humidity": 93.3, "cloud_cover": 87.7, "wind_speed": 0.092}, {"timestamp": "2017-10-19T05:10:00", "temperature": 18.0, "humidity": 93.4, "cloud_cover": 85.1, "wind_speed": 0.094}, {"timestamp": "2017-10-19T05:20:00", "temperature": 18.04, "humidity": 93.4, "cloud_cover": 87.9, "wind_speed": 0.071}, {"timestamp": "2017-10-19T05:30:00", "temperature": 18.15, "humidity": 93.5, "cloud_cover": 74.4, "wind_speed": 0.072}, {"timestamp": "2017-10-19T05:40:00", "temperature": 18.39, "humidity": 93.6, "cloud_cover": 88.3, "wind_speed": 0.066}, {"timestamp": "2017-10-19T05:50:00", "temperature": 18.48, "humidity": 93.4, "cloud_cover": 82.2, "wind_speed": 0.067}, {"timestamp": "2017-10-19T06:00:00", "temperature": 18.5, "humidity": 93.2, "cloud_cover": 89.8, "wind_speed": 0.068}, {"timestamp": "2017-10-19T06:10:00", "temperature": 18.37, "humidity": 93.1, "cloud_cover": 80.0, "wind_speed": 0.069}, {"timestamp": "2017-10-19T06:20:00", "temperature": 18.23, "humidity": 93.1, "cloud_cover": 89.4, "wind_speed": 0.071}, {"timestamp": "2017-10-19T06:30:00", "temperature": 18.17, "humidity": 93.2, "cloud_cover": 73.8, "wind_speed": 0.067}, {"timestamp": "2017-10-19T06:40:00", "temperature": 18.09, "humidity": 93.2, "cloud_cover": 89.6, "wind_speed": 0.068}, {"timestamp": "2017-10-19T06:50:00", "temperature": 18.04, "humidity": 93.1, "cloud_cover": 91.1, "wind_speed": 0.067}, {"timestamp": "2017-10-19T07:00:00", "temperature": 17.97, "humidity": 92.8, "cloud_cover": 72.7, "wind_speed": 0.064}, {"timestamp": "2017-10-19T07:10:00", "temperature": 18.03, "humidity": 92.7, "cloud_cover": 74.9, "wind_speed": 0.065}, {"timestamp": "2017-10-19T07:20:00", "temperature": 18.05, "humidity": 92.5, "cloud_cover": 70.5, "wind_speed": 0.066}, {"timestamp": "2017-10-19T07:30:00", "temperature": 18.09, "humidity": 92.4, "cloud_cover": 79.0, "wind_speed": 0.066}, {"timestamp": "2017-10-19T07:40:00", "temperature": 18.13, "humidity": 92.2, "cloud_cover": 63.8, "wind_speed": 0.062}, {"timestamp": "2017-10-19T07:50:00", "temperature": 18.2, "humidity": 91.9, "cloud_cover": 78.3, "wind_speed": 0.068}, {"timestamp": "2017-10-19T08:00:00", "temperature": 18.27, "humidity": 91.6, "cloud_cover": 73.4, "wind_speed": 0.073}, {"timestamp": "2017-10-19T08:10:00", "temperature": 18.3, "humidity": 91.2, "cloud_cover": 81.0, "wind_speed": 0.068}, {"timestamp": "2017-10-19T08:20:00", "temperature": 18.39, "humidity": 90.8, "cloud_cover": 77.3, "wind_speed": 0.071}, {"timestamp": "2017-10-19T08:30:00", "temperature": 18.44, "humidity": 90.5, "cloud_cover": 94.9, "wind_speed": 0.072}, {"timestamp": "2017-10-19T08:40:00", "temperature": 18.51, "humidity": 90.3, "cloud_cover": 82.6, "wind_speed": 0.066}, {"timestamp": "2017-10-19T08:50:00", "temperature": 18.45, "humidity": 90.2, "cloud_cover": 79.3, "wind_speed": 0.066}, {"timestamp": "2017-10-19T09:00:00", "temperature": 18.5, "humidity": 90.2, "cloud_cover": 81.3, "wind_speed": 0.068}, {"timestamp": "2017-10-19T09:10:00", "temperature": 18.61, "humidity": 89.7, "cloud_cover": 84.7, "wind_speed": 0.067}, {"timestamp": "2017-10-19T09:20:00", "temperature": 18.69, "humidity": 89.2, "cloud_cover": 78.6, "wind_speed": 0.064}, {"timestamp": "2017-10-19T09:30:00", "temperature": 19.02, "humidity": 87.7, "cloud_cover": 69.7, "wind_speed": 0.065}, {"timestamp": "2017-10-19T09:40:00", "temperature": 19.48, "humidity": 84.7, "cloud_cover": 78.2, "wind_speed": 0.065}, {"timestamp": "2017-10-19T09:50:00", "temperature": 19.83, "humidity": 80.2, "cloud_cover": 69.0, "wind_speed": 0.064}, {"timestamp": "2017-10-19T10:00:00", "temperature": 19.98, "humidity": 76.2, "cloud_cover": 40.7, "wind_speed": 3.305}, {"timestamp": "2017-10-19T10:10:00", "temperature": 19.99, "humidity": 73.6, "cloud_cover": 48.0, "wind_speed": 4.905}, {"timestamp": "2017-10-19T10:20:00", "temperature": 19.97, "humidity": 74.0, "cloud_cover": 57.1, "wind_speed": 4.907}, {"timestamp": "2017-10-19T10:30:00", "temperature": 19.89, "humidity": 76.0, "cloud_cover": 69.9, "wind_speed": 4.907}, {"timestamp": "2017-10-19T10:40:00", "temperature": 19.86, "humidity": 76.7, "cloud_cover": 67.1, "wind_speed": 4.906}, {"timestamp": "2017-10-19T10:50:00", "temperature": 19.88, "humidity": 77.2, "cloud_cover": 60.6, "wind_speed": 4.909}, {"timestamp": "2017-10-19T11:00:00", "temperature": 20.02, "humidity": 77.4, "cloud_cover": 61.7, "wind_speed": 4.908}, {"timestamp": "2017-10-19T11:10:00", "temperature": 20.08, "humidity": 76.7, "cloud_cover": 64.7, "wind_speed": 4.909}, {"timestamp": "2017-10-19T11:20:00", "temperature": 20.25, "humidity": 75.9, "cloud_cover": 57.3, "wind_speed": 4.922}, {"timestamp": "2017-10-19T11:30:00", "temperature": 20.42, "humidity": 74.4, "cloud_cover": 63.4, "wind_speed": 4.914}, {"timestamp": "2017-10-19T11:40:00", "temperature": 20.7, "humidity": 74.5, "cloud_cover": 48.0, "wind_speed": 4.918}, {"timestamp": "2017-10-19T11:50:00", "temperature": 21.36, "humidity": 74.0, "cloud_cover": 60.1, "wind_speed": 4.928}, {"timestamp": "2017-10-19T12:00:00", "temperature": 21.61, "humidity": 71.5, "cloud_cover": 42.8, "wind_speed": 4.92}, {"timestamp": "2017-10-19T12:10:00", "temperature": 22.02, "humidity": 69.5, "cloud_cover": 44.1, "wind_speed": 4.915}, {"timestamp": "2017-10-19T12:20:00", "temperature": 22.52, "humidity": 69.5, "cloud_cover": 48.6, "wind_speed": 4.921}, {"timestamp": "2017-10-19T12:30:00", "temperature": 22.54, "humidity": 69.4, "cloud_cover": 57.7, "wind_speed": 4.918}, {"timestamp": "2017-10-19T12:40:00", "temperature": 22.61, "humidity": 69.5, "cloud_cover": 29.1, "wind_speed": 4.92}, {"timestamp": "2017-10-19T12:50:00", "temperature": 22.58, "humidity": 68.8, "cloud_cover": 56.2, "wind_speed": 4.92}, {"timestamp": "2017-10-19T13:00:00", "temperature": 22.34, "humidity": 67.8, "cloud_cover": 38.9, "wind_speed": 4.918}, {"timestamp": "2017-10-19T13:10:00", "temperature": 22.54, "humidity": 66.7, "cloud_cover": 44.9, "wind_speed": 4.914}, {"timestamp": "2017-10-19T13:20:00", "temperature": 22.81, "humidity": 65.6, "cloud_cover": 56.9, "wind_speed": 4.926}, {"timestamp": "2017-10-19T13:30:00", "temperature": 22.87, "humidity": 64.0, "cloud_cover": 35.6, "wind_speed": 4.916}, {"timestamp": "2017-10-19T13:40:00", "temperature": 23.06, "humidity": 63.1, "cloud_cover": 20.4, "wind_speed": 4.917}, {"timestamp": "2017-10-19T13:50:00", "temperature": 23.11, "humidity": 62.1, "cloud_cover": 50.9, "wind_speed": 4.922}, {"timestamp": "2017-10-19T14:00:00", "temperature": 23.16, "humidity": 60.2, "cloud_cover": 34.2, "wind_speed": 4.918}, {"timestamp": "2017-10-19T14:10:00", "temperature": 23.37, "humidity": 59.1, "cloud_cover": 32.3, "wind_speed": 4.918}, {"timestamp": "2017-10-19T14:20:00", "temperature": 23.53, "humidity": 61.7, "cloud_cover": 42.4, "wind_speed": 4.92}, {"timestamp": "2017-10-19T14:30:00", "temperature": 23.36, "humidity": 67.1, "cloud_cover": 36.5, "wind_speed": 4.921}, {"timestamp": "2017-10-19T14:40:00", "temperature": 22.71, "humidity": 69.2, "cloud_cover": 39.8, "wind_speed": 4.919}, {"timestamp": "2017-10-19T14:50:00", "temperature": 22.59, "humidity": 69.7, "cloud_cover": 37.0, "wind_speed": 4.918}, {"timestamp": "2017-10-19T15:00:00", "temperature": 22.61, "humidity": 70.5, "cloud_cover": 49.4, "wind_speed": 4.92}, {"timestamp": "2017-10-19T15:10:00", "temperature": 22.41, "humidity": 71.4, "cloud_cover": 45.0, "wind_speed": 4.923}, {"timestamp": "2017-10-19T15:20:00", "temperature": 22.31, "humidity": 71.2, "cloud_cover": 49.6, "wind_speed": 4.917}, {"timestamp": "2017-10-19T15:30:00", "temperature": 22.24, "humidity": 70.9, "cloud_cover": 54.0, "wind_speed": 4.916}, {"timestamp": "2017-10-19T15:40:00", "temperature": 22.27, "humidity": 70.3, "cloud_cover": 42.9, "wind_speed": 4.917}, {"timestamp": "2017-10-19T15:50:00", "temperature": 21.65, "humidity": 72.0, "cloud_cover": 48.2, "wind_speed": 4.921}, {"timestamp": "2017-10-19T16:00:00", "temperature": 21.31, "humidity": 72.5, "cloud_cover": 54.7, "wind_speed": 4.921}, {"timestamp": "2017-10-19T16:10:00", "temperature": 21.41, "humidity": 73.3, "cloud_cover": 39.9, "wind_speed": 4.921}, {"timestamp": "2017-10-19T16:20:00", "temperature": 21.46, "humidity": 74.4, "cloud_cover": 68.3, "wind_speed": 4.916}, {"timestamp": "2017-10-19T16:30:00", "temperature": 21.59, "humidity": 75.9, "cloud_cover": 71.5, "wind_speed": 4.918}, {"timestamp": "2017-10-19T16:40:00", "temperature": 21.53, "humidity": 76.8, "cloud_cover": 57.8, "wind_speed": 4.916}, {"timestamp": "2017-10-19T16:50:00", "temperature": 21.37, "humidity": 77.3, "cloud_cover": 64.9, "wind_speed": 4.918}, {"timestamp": "2017-10-19T17:00:00", "temperature": 21.41, "humidity": 77.8, "cloud_cover": 64.7, "wind_speed": 4.923}, {"timestamp": "2017-10-19T17:10:00", "temperature": 21.36, "humidity": 78.5, "cloud_cover": 49.2, "wind_speed": 4.919}, {"timestamp": "2017-10-19T17:20:00", "temperature": 21.32, "humidity": 79.0, "cloud_cover": 56.5, "wind_speed": 4.915}, {"timestamp": "2017-10-19T17:30:00", "temperature": 21.2, "humidity": 79.3, "cloud_cover": 63.1, "wind_speed": 4.916}, {"timestamp": "2017-10-19T17:40:00", "temperature": 21.12, "humidity": 79.1, "cloud_cover": 57.4, "wind_speed": 4.918}, {"timestamp": "2017-10-19T17:50:00", "temperature": 21.29, "humidity": 78.8, "cloud_cover": 73.9, "wind_speed": 4.915}, {"timestamp": "2017-10-19T18:00:00", "temperature": 21.31, "humidity": 78.1, "cloud_cover": 62.8, "wind_speed": 4.916}, {"timestamp": "2017-10-19T18:10:00", "temperature": 21.18, "humidity": 77.4, "cloud_cover": 61.6, "wind_speed": 4.917}, {"timestamp": "2017-10-19T18:20:00", "temperature": 21.05, "humidity": 78.1, "cloud_cover": 49.6, "wind_speed": 4.92}, {"timestamp": "2017-10-19T18:30:00", "temperature": 21.02, "humidity": 78.7, "cloud_cover": 49.9, "wind_speed": 4.922}, {"timestamp": "2017-10-19T18:40:00", "temperature": 20.99, "humidity": 79.4, "cloud_cover": 57.3, "wind_speed": 4.921}, {"timestamp": "2017-10-19T18:50:00", "temperature": 21.02, "humidity": 80.3, "cloud_cover": 73.3, "wind_speed": 4.924}, {"timestamp": "2017-10-19T19:00:00", "temperature": 21.08, "humidity": 81.8, "cloud_cover": 54.7, "wind_speed": 4.919}, {"timestamp": "2017-10-19T19:10:00", "temperature": 20.96, "humidity": 83.2, "cloud_cover": 65.6, "wind_speed": 4.917}, {"timestamp": "2017-10-19T19:20:00", "temperature": 20.77, "humidity": 84.1, "cloud_cover": 71.9, "wind_speed": 4.922}, {"timestamp": "2017-10-19T19:30:00", "temperature": 20.67, "humidity": 84.9, "cloud_cover": 64.2, "wind_speed": 4.922}, {"timestamp": "2017-10-19T19:40:00", "temperature": 20.59, "humidity": 85.6, "cloud_cover": 63.8, "wind_speed": 4.922}, {"timestamp": "2017-10-19T19:50:00", "temperature": 20.5, "humidity": 86.2, "cloud_cover": 67.4, "wind_speed": 4.923}, {"timestamp": "2017-10-19T20:00:00", "temperature": 20.43, "humidity": 86.6, "cloud_cover": 62.7, "wind_speed": 4.916}, {"timestamp": "2017-10-19T20:10:00", "temperature": 20.38, "humidity": 87.1, "cloud_cover": 52.3, "wind_speed": 4.924}, {"timestamp": "2017-10-19T20:20:00", "temperature": 20.32, "humidity": 87.4, "cloud_cover": 60.4, "wind_speed": 4.92}, {"timestamp": "2017-10-19T20:30:00", "temperature": 20.26, "humidity": 87.6, "cloud_cover": 82.1, "wind_speed": 4.923}, {"timestamp": "2017-10-19T20:40:00", "temperature": 20.19, "humidity": 87.9, "cloud_cover": 61.4, "wind_speed": 4.922}, {"timestamp": "2017-10-19T20:50:00", "temperature": 20.15, "humidity": 88.2, "cloud_cover": 81.5, "wind_speed": 4.922}, {"timestamp": "2017-10-19T21:00:00", "temperature": 20.06, "humidity": 88.1, "cloud_cover": 57.3, "wind_speed": 4.915}, {"timestamp": "2017-10-19T21:10:00", "temperature": 19.95, "humidity": 87.9, "cloud_cover": 70.9, "wind_speed": 4.918}, {"timestamp": "2017-10-19T21:20:00", "temperature": 20.03, "humidity": 87.5, "cloud_cover": 62.5, "wind_speed": 4.919}, {"timestamp": "2017-10-19T21:30:00", "temperature": 20.05, "humidity": 87.0, "cloud_cover": 64.1, "wind_speed": 4.919}, {"timestamp": "2017-10-19T21:40:00", "temperature": 20.14, "humidity": 86.2, "cloud_cover": 75.8, "wind_speed": 4.922}, {"timestamp": "2017-10-19T21:50:00", "temperature": 20.24, "humidity": 85.4, "cloud_cover": 64.4, "wind_speed": 4.921}, {"timestamp": "2017-10-19T22:00:00", "temperature": 20.28, "humidity": 84.8, "cloud_cover": 69.8, "wind_speed": 4.916}, {"timestamp": "2017-10-19T22:10:00", "temperature": 20.25, "humidity": 84.9, "cloud_cover": 47.8, "wind_speed": 4.916}, {"timestamp": "2017-10-19T22:20:00", "temperature": 20.22, "humidity": 85.0, "cloud_cover": 56.8, "wind_speed": 4.923}, {"timestamp": "2017-10-19T22:30:00", "temperature": 20.21, "humidity": 85.0, "cloud_cover": 79.1, "wind_speed": 4.918}, {"timestamp": "2017-10-19T22:40:00", "temperature": 20.19, "humidity": 85.2, "cloud_cover": 74.9, "wind_speed": 4.915}, {"timestamp": "2017-10-19T22:50:00", "temperature": 20.18, "humidity": 85.5, "cloud_cover": 66.1, "wind_speed": 4.92}, {"timestamp": "2017-10-19T23:00:00", "temperature": 20.19, "humidity": 85.7, "cloud_cover": 69.7, "wind_speed": 4.913}, {"timestamp": "2017-10-19T23:10:00", "temperature": 20.2, "humidity": 85.9, "cloud_cover": 72.1, "wind_speed": 4.92}, {"timestamp": "2017-10-19T23:20:00", "temperature": 20.0, "humidity": 86.0, "cloud_cover": 71.1, "wind_speed": 4.92}, {"timestamp": "2017-10-19T23:30:00", "temperature": 19.76, "humidity": 86.4, "cloud_cover": 71.2, "wind_speed": 4.918}, {"timestamp": "2017-10-19T23:40:00", "temperature": 19.67, "humidity": 86.6, "cloud_cover": 72.5, "wind_speed": 4.921}, {"timestamp": "2017-10-19T23:50:00", "temperature": 19.62, "humidity": 87.1, "cloud_cover": 74.7, "wind_speed": 4.922}]}, "holiday": {"is_holiday": true, "holiday_name": "Diwali"}, "calendar": [{"date": "2017-01-14", "name": "Makar Sankranti / Tusu Parab", "category": "regional"}, {"date": "2017-01-26", "name": "Republic Day", "category": "statutory"}, {"date": "2017-02-24", "name": "Maha Shivaratri", "category": "statutory"}, {"date": "2017-03-13", "name": "Holi", "category": "regional"}, {"date": "2017-03-30", "name": "Sarhul (approx)", "category": "regional"}, {"date": "2017-04-04", "name": "Ram Navami", "category": "regional"}, {"date": "2017-04-09", "name": "Mahavir Jayanti", "category": "statutory"}, {"date": "2017-04-14", "name": "Dr. B. R. Ambedkar's Jayanti; Good Friday", "category": "statutory"}, {"date": "2017-05-10", "name": "Buddha Purnima", "category": "statutory"}, {"date": "2017-06-26", "name": "Id-ul-Fitr", "category": "statutory"}, {"date": "2017-08-15", "name": "Independence Day; Janmashtami", "category": "statutory"}, {"date": "2017-09-01", "name": "Karma Puja (approx)", "category": "regional"}, {"date": "2017-09-02", "name": "Bakrid", "category": "statutory"}, {"date": "2017-09-17", "name": "Vishwakarma Puja", "category": "industrial"}, {"date": "2017-09-30", "name": "Dussehra", "category": "statutory"}, {"date": "2017-10-01", "name": "Muharram", "category": "statutory"}, {"date": "2017-10-02", "name": "Gandhi Jayanti", "category": "statutory"}, {"date": "2017-10-18", "name": "Sohrai (approx)", "category": "regional"}, {"date": "2017-10-19", "name": "Diwali", "category": "statutory"}, {"date": "2017-10-26", "name": "Chhath Puja", "category": "statutory"}, {"date": "2017-11-04", "name": "Guru Nanak Jayanti", "category": "statutory"}, {"date": "2017-11-15", "name": "Jharkhand Formation Day", "category": "statutory"}, {"date": "2017-12-02", "name": "Milad-un-Nabi", "category": "statutory"}, {"date": "2017-12-25", "name": "Christmas", "category": "statutory"}], "metrics": {"F1": {"CV_MAPE_%": 4.94, "CV_MAE": 1494.0, "CV_RMSE": 2061.0, "fold_MAPE_%": [6.2, 6.1, 3.9, 5.4, 3.1]}, "F2": {"CV_MAPE_%": 8.21, "CV_MAE": 1859.0, "CV_RMSE": 2337.0, "fold_MAPE_%": [7.2, 9.0, 7.8, 8.2, 8.8]}, "F3": {"CV_MAPE_%": 18.0, "CV_MAE": 2219.0, "CV_RMSE": 2788.0, "fold_MAPE_%": [7.5, 11.6, 37.6, 21.7, 11.6]}}, "location": {"name": "Dhanbad, Jharkhand", "lat": 23.7957, "lon": 86.4304}, "trained_range": "2017-01-01 to 2017-12-30"};
+const API_BASE = (location.protocol === 'file:') ? null : '';   // same-origin in prod
+const C = getComputedStyle(document.documentElement);
+const col = n => C.getPropertyValue(n).trim();
+let loadChart, wxChart;
+
+const fmt = n => Math.round(n).toLocaleString('en-IN');
+const blockLabel = i => { const m=i*10, h=String(Math.floor(m/60)).padStart(2,'0'); return h+':'+String(m%60).padStart(2,'0'); };
+
+async function getData(date){
+  if(API_BASE !== null){
+    try{
+      const q = date ? ('?date='+date) : '';
+      const [f,w,h,m] = await Promise.all([
+        fetch(API_BASE+'/forecast'+q).then(r=>r.json()),
+        fetch(API_BASE+'/weather'+q).then(r=>r.json()),
+        fetch(API_BASE+'/holidays'+q).then(r=>r.json()),
+        fetch(API_BASE+'/metrics').then(r=>r.json())
+      ]);
+      return {forecast:f, weather:w,
+              holiday:{is_holiday:h.is_holiday, holiday_name:h.holiday_name},
+              calendar:h.year_calendar, metrics:m.metrics,
+              location:SAMPLE?.location, trained_range:SAMPLE?.trained_range};
+    }catch(e){ console.warn('API unavailable, using bundled sample', e); }
+  }
+  return SAMPLE;
+}
+
+function weightedMape(m){
+  // weight by feeder share of load (F1 .454, F2 .296, F3 .250)
+  const w={F1:.454,F2:.296,F3:.250};
+  return (m.F1.CV_MAPE_*w.F1 + m.F2.CV_MAPE_*w.F2 + m.F3.CV_MAPE_*w.F3);
+}
+
+function render(d){
+  const recs = d.forecast.forecast;
+  const labels = recs.map((_,i)=>blockLabel(i));
+  const total = recs.map(r=>r.total);
+  const f1=recs.map(r=>r.F1), f2=recs.map(r=>r.F2), f3=recs.map(r=>r.F3);
+  const hasActual = recs[0].actual_total!==undefined;
+  const actual = hasActual ? recs.map(r=>r.actual_total) : null;
+
+  // KPIs
+  const peak=Math.max(...total), pi=total.indexOf(peak);
+  const min=Math.min(...total), mi=total.indexOf(min);
+  const energy=total.reduce((a,b)=>a+b,0)*(10/60)/1000; // kW*10min -> MWh
+  document.getElementById('k_peak').textContent=fmt(peak)+' kW';
+  document.getElementById('k_peak_t').textContent='at '+blockLabel(pi)+' · block '+pi;
+  document.getElementById('k_min').textContent=fmt(min)+' kW';
+  document.getElementById('k_min_t').textContent='at '+blockLabel(mi)+' · block '+mi;
+  document.getElementById('k_energy').textContent=energy.toFixed(1);
+  if(d.metrics) document.getElementById('k_mape').textContent=weightedMape(d.metrics).toFixed(1)+' %';
+  document.getElementById('fc_date').textContent=d.forecast.date;
+  if(d.trained_range) document.getElementById('trained').textContent='trained '+d.trained_range;
+  if(d.location) document.getElementById('loc').textContent=d.location.name+' · 144 ten-minute blocks';
+
+  // holiday pill
+  const hp=document.getElementById('holpill');
+  if(d.holiday.is_holiday){ hp.className='pill holiday';
+    hp.innerHTML='<span class="dot" style="background:var(--warn)"></span>'+d.holiday.holiday_name; }
+  else { hp.className='pill normal';
+    hp.innerHTML='<span class="dot" style="background:var(--ok)"></span>Working day'; }
+
+  // forecast chart
+  const ds=[
+    {label:'Total', data:total, borderColor:col('--total'), backgroundColor:'rgba(192,132,252,.12)',
+     borderWidth:2.6, fill:true, tension:.35, pointRadius:0},
+    {label:'F1', data:f1, borderColor:col('--f1'), borderWidth:1.6, tension:.35, pointRadius:0, hidden:false},
+    {label:'F2', data:f2, borderColor:col('--f2'), borderWidth:1.6, tension:.35, pointRadius:0},
+    {label:'F3', data:f3, borderColor:col('--f3'), borderWidth:1.6, tension:.35, pointRadius:0},
+  ];
+  if(actual) ds.push({label:'Actual (total)', data:actual, borderColor:col('--actual'),
+     borderWidth:1.6, borderDash:[5,4], tension:.35, pointRadius:0});
+  const peakDot={label:'Peak', data:total.map((v,i)=>i===pi?v:null), borderColor:col('--total'),
+     backgroundColor:col('--total'), pointRadius:total.map((_,i)=>i===pi?5:0), showLine:false};
+  ds.push(peakDot);
+
+  loadChart && loadChart.destroy();
+  loadChart=new Chart(document.getElementById('loadChart'),{type:'line',
+    data:{labels,datasets:ds},
+    options:baseOpts('Load (kW)', true)});
+
+  // weather chart: temp line + cloud area
+  const wx=d.weather.series;
+  const temp=wx.map(p=>p.temperature), cloud=wx.map(p=>p.cloud_cover);
+  const hum=wx.map(p=>p.humidity), wind=wx.map(p=>p.wind_speed);
+  document.getElementById('c_hum').textContent=(hum.reduce((a,b)=>a+b)/hum.length).toFixed(0)+' %';
+  document.getElementById('c_wind').textContent=(wind.reduce((a,b)=>a+b)/wind.length).toFixed(2)+' m/s';
+  document.getElementById('c_cloud').textContent=(cloud.reduce((a,b)=>a+b)/cloud.length).toFixed(0)+' %';
+
+  wxChart && wxChart.destroy();
+  wxChart=new Chart(document.getElementById('wxChart'),{
+    data:{labels: wx.map((_,i)=>blockLabel(i)),
+      datasets:[
+        {type:'line', label:'Temp °C', data:temp, yAxisID:'y', borderColor:col('--warn'),
+         borderWidth:2, tension:.35, pointRadius:0},
+        {type:'line', label:'Cloud %', data:cloud, yAxisID:'y1', borderColor:col('--f1'),
+         backgroundColor:'rgba(56,189,248,.13)', fill:true, borderWidth:1.2, tension:.35, pointRadius:0},
+        {type:'line', label:'Humidity %', data:hum, yAxisID:'y1', borderColor:col('--f2'),
+         borderWidth:1.4, borderDash:[4,3], tension:.35, pointRadius:0},
+      ]},
+    options:{...baseOpts('', true),
+      scales:{
+        x:xScale(), 
+        y:{position:'left', grid:{color:col('--line')}, ticks:{color:col('--warn')}, title:{display:true,text:'°C',color:col('--muted')}},
+        y1:{position:'right', min:0, max:100, grid:{drawOnChartArea:false}, ticks:{color:col('--f1')}, title:{display:true,text:'cloud %',color:col('--muted')}}
+      }}});
+
+  // holiday list
+  const list=document.getElementById('holList'); list.innerHTML='';
+  const today=d.forecast.date;
+  (d.calendar||[]).forEach(h=>{
+    const soon = h.date>=today;
+    const r=document.createElement('div'); r.className='hrow'+(h.date===today?' soon':'');
+    r.innerHTML=`<span class="d">${h.date.slice(5)}</span>
+                 <span class="n">${h.name}</span>
+                 <span class="badge ${h.category}">${h.category}</span>`;
+    list.appendChild(r);
+  });
+  document.getElementById('hol_year').textContent=(d.calendar?.[0]?.date||'').slice(0,4);
+}
+
+function xScale(){return {grid:{color:'rgba(29,41,68,.5)'},
+  ticks:{color:col('--dim'),maxRotation:0,autoSkip:false,
+    callback:(v,i)=>(i%12===0)?blockLabel(i):''}}}
+
+function baseOpts(yTitle, legend){
+  return {responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false},
+    plugins:{legend:{display:legend, labels:{color:col('--muted'),usePointStyle:true,boxWidth:8,
+        filter:it=>it.text!=='Peak'}},
+      tooltip:{backgroundColor:'#0c1426',borderColor:col('--line'),borderWidth:1,
+        titleColor:col('--text'),bodyColor:col('--muted'),padding:10,
+        callbacks:{label:c=>` ${c.dataset.label}: ${fmt(c.parsed.y)}`}}},
+    scales:{x:xScale(), y:{grid:{color:'rgba(29,41,68,.5)'},ticks:{color:col('--dim'),
+        callback:v=>fmt(v)}, title:{display:!!yTitle,text:yTitle,color:col('--muted')}}}};
+}
+
+async function refresh(){ const date=document.getElementById('date').value; render(await getData(date)); }
+document.getElementById('run').addEventListener('click', refresh);
+
+(async function init(){
+  const d = await getData(null);
+  if(d?.forecast?.date) document.getElementById('date').value = d.forecast.date;
+  render(d);
+})();
+</script>
+</body>
+</html>
